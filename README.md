@@ -30,12 +30,12 @@ Each milestone works on its own before the next one starts. Commit after each.
 
 - [x] 1. Menu loop: show the options, read a choice, repeat until Exit
       (`loop`, `stdin().read_line`, `match`)
-- [ ] 2. `Task` and `TaskList` structs with add, list, edit, done and delete, in memory
-- [ ] 3. Handle mistakes (`Result`, `?`): a bad choice or a missing ID prints a message, no crash
-- [ ] 4. Save to `tasks.json` with `serde` and `serde_json`
+- [x] 2. `Task` and `TaskList` structs with add, list, edit, done and delete, in memory
+- [x] 3. Handle mistakes (`Result`, `?`): a bad choice or a missing ID prints a message, no crash
+- [x] 4. Save to `tasks.json` with `serde` and `serde_json`
 - [ ] 5. Arrow-key menus and prompts with `dialoguer`
-- [ ] 6. Unit tests for `TaskList` (`cargo test`)
+- [ ] 6. Unit tests for `TaskList` (`cargo test`) — started, 2 tests so far
 
 Stretch: show only done / not-done tasks, priorities or due dates,
-"Delete task 1? (y/n)" confirmation, `anyhow` errors, SQLite with `rusqlite`,
+~~"Delete task 1? (y/n)" confirmation~~ (done), `anyhow` errors, SQLite with `rusqlite`,
 `cargo install --path .`
