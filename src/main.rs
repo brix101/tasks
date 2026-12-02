@@ -1,9 +1,6 @@
-use std::{
-    fmt,
-    io::{self, Write},
-};
-
+use dialoguer::{Confirm, Input, Select, theme::ColorfulTheme};
 use serde::{Deserialize, Serialize};
+use std::{fmt, io};
 
 /// Where the tasks are saved, in the folder you run the program from.
 const TASKS_FILE: &str = "tasks.json";
@@ -134,26 +131,25 @@ impl TaskManager for TaskList {
     }
 }
 
-/// Prints the question and returns the trimmed answer.
-fn prompt(question: &str) -> String {
-    print!("{question}");
-    io::stdout().flush().unwrap();
+// All input goes through dialoguer. Each helper prints its own error and
+// returns None if the terminal can't be used, so main can go back to the menu.
 
-    let mut input = String::new();
-    io::stdin().read_line(&mut input).unwrap();
-
-    input.trim().to_string()
+/// Asks for text. Empty input is refused: dialoguer asks again.
+fn prompt(question: &str) -> Option<String> {
+    Input::with_theme(&ColorfulTheme::default())
+        .with_prompt(question)
+        .interact_text()
+        .inspect_err(|e| println!("Input failed: {e}")) // show the error...
+        .ok() // ...then Result -> Option
 }
 
-/// Asks for a task ID. Prints "Invalid ID." and returns None if it isn't a number.
+/// Asks for a task ID. Typing something that isn't a number: dialoguer asks again.
 fn prompt_id(question: &str) -> Option<u32> {
-    match prompt(question).parse::<u32>() {
-        Ok(id) => Some(id),
-        Err(_) => {
-            println!("Invalid ID.");
-            None
-        }
-    }
+    Input::with_theme(&ColorfulTheme::default())
+        .with_prompt(question)
+        .interact_text()
+        .inspect_err(|e| println!("Input failed: {e}"))
+        .ok()
 }
 
 /// One menu option. The order of `Choice::ALL` is the order in the menu.
@@ -192,36 +188,19 @@ impl Choice {
     }
 }
 
-/// The menu on one line: "(1) Add task | (2) View tasks | ..."
-fn menu_line() -> String {
-    Choice::ALL
-        .iter()
-        .enumerate()
-        .map(|(i, choice)| format!("({}) {}", i + 1, choice.label()))
-        .collect::<Vec<_>>()
-        .join(" | ")
-}
-
-/// Asks for a menu choice.
-/// Err: no input at all (ctrl+d). Ok(None): not a valid choice.
+/// Shows the arrow-key menu.
+/// Ok(None): the user pressed Esc or q. Err: the terminal can't be used.
 fn get_choice() -> Result<Option<Choice>, String> {
-    print!("Enter your choice: ");
-    io::stdout().flush().unwrap();
+    let labels: Vec<&str> = Choice::ALL.iter().map(|c| c.label()).collect();
 
-    let mut input = String::new();
-    let bytes = io::stdin().read_line(&mut input).unwrap();
-    if bytes == 0 {
-        return Err("No input received. Exiting.".to_string());
-    }
+    let index = Select::with_theme(&ColorfulTheme::default())
+        .with_prompt("What do you want to do?")
+        .items(&labels)
+        .default(0)
+        .interact_opt() // Some(index) on Enter, None on Esc or q
+        .map_err(|e| format!("Menu failed: {e}"))?;
 
-    // "3" -> 3 -> ALL[2]. Anything else (not a number, 0, too big) -> None.
-    let choice = input
-        .trim()
-        .parse::<usize>()
-        .ok()
-        .and_then(|n| n.checked_sub(1))
-        .and_then(|i| Choice::ALL.get(i).copied());
-    Ok(choice)
+    Ok(index.map(|i| Choice::ALL[i]))
 }
 
 /// Saves after a change. A failed save prints a warning; the change stays in memory.
@@ -244,9 +223,6 @@ fn main() {
     };
 
     loop {
-        println!("{}", "-".repeat(70));
-        println!("{}", menu_line());
-
         let choice = match get_choice() {
             Ok(choice) => choice,
             Err(e) => {
@@ -259,10 +235,7 @@ fn main() {
 
         match choice {
             Some(Choice::Add) => {
-                let description = prompt("Enter task description: ");
-                if description.is_empty() {
-                    println!("Task description cannot be empty.");
-                } else {
+                if let Some(description) = prompt("Task description") {
                     let id = manager.add_task(description);
                     save_or_warn(&manager);
                     println!("Task added with ID {id}.");
@@ -270,11 +243,12 @@ fn main() {
             }
             Some(Choice::View) => manager.view_tasks(),
             Some(Choice::Edit) => {
-                if let Some(id) = prompt_id("Enter task ID to edit: ") {
-                    let new_description = prompt("Enter new task description: ");
-                    if new_description.is_empty() {
-                        println!("Task description cannot be empty.");
-                    } else {
+                if let Some(id) = prompt_id("Task ID to edit") {
+                    if manager.get(id).is_none() {
+                        println!("Task with ID {id} not found.");
+                        continue;
+                    }
+                    if let Some(new_description) = prompt("New description") {
                         match manager.edit_task(id, new_description) {
                             Ok(()) => {
                                 save_or_warn(&manager);
@@ -286,7 +260,7 @@ fn main() {
                 }
             }
             Some(Choice::Done) => {
-                if let Some(id) = prompt_id("Enter task ID to mark as done: ") {
+                if let Some(id) = prompt_id("Task ID to mark as done") {
                     match manager.mark_task_done(id) {
                         Ok(()) => {
                             save_or_warn(&manager);
@@ -297,19 +271,21 @@ fn main() {
                 }
             }
             Some(Choice::Delete) => {
-                if let Some(id) = prompt_id("Enter task ID to delete: ") {
+                if let Some(id) = prompt_id("Task ID to delete") {
                     // Ask here in main, not in delete_task, so tests never wait for input.
-                    match manager.get(id) {
+                    let question = match manager.get(id) {
+                        Some(task) => format!("Delete {task}?"),
                         None => {
                             println!("Task with ID {id} not found.");
                             continue;
                         }
-                        Some(task) => {
-                            println!("Are you sure you want to delete the following task?");
-                            println!("{task}");
-                        }
-                    }
-                    if prompt("Type 'yes' to confirm: ").to_lowercase() != "yes" {
+                    };
+                    let sure = Confirm::with_theme(&ColorfulTheme::default())
+                        .with_prompt(question)
+                        .default(false)
+                        .interact()
+                        .unwrap_or(false);
+                    if !sure {
                         println!("Deletion cancelled.");
                         continue;
                     }
@@ -323,8 +299,8 @@ fn main() {
                     }
                 }
             }
-            Some(Choice::Exit) => break,
-            None => println!("Invalid choice, please try again."),
+            // Exit, or Esc / q in the menu
+            Some(Choice::Exit) | None => break,
         }
     }
 }
