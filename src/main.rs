@@ -3,6 +3,12 @@ use std::{
     io::{self, Write},
 };
 
+use serde::{Deserialize, Serialize};
+
+/// Where the tasks are saved, in the folder you run the program from.
+const TASKS_FILE: &str = "tasks.json";
+
+#[derive(Serialize, Deserialize)]
 struct Task {
     id: u32,
     description: String,
@@ -21,6 +27,7 @@ impl fmt::Display for Task {
     }
 }
 
+#[derive(Serialize, Deserialize)]
 struct TaskList {
     tasks: Vec<Task>,
     next_id: u32,
@@ -32,6 +39,23 @@ impl TaskList {
             tasks: Vec::new(),
             next_id: 1,
         }
+    }
+
+    /// Loads the tasks from `path`. A missing file means "no tasks yet".
+    fn load(path: &str) -> Result<Self, String> {
+        let data = match std::fs::read_to_string(path) {
+            Ok(data) => data,
+            // first run: no file yet, so start with an empty list
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(TaskList::new()),
+            Err(e) => return Err(format!("Failed to read {path}: {e}")),
+        };
+        serde_json::from_str(&data).map_err(|e| format!("Failed to parse {path}: {e}"))
+    }
+
+    fn save(&self, path: &str) -> Result<(), String> {
+        let data = serde_json::to_string_pretty(self)
+            .map_err(|e| format!("Failed to serialize tasks: {e}"))?;
+        std::fs::write(path, data).map_err(|e| format!("Failed to write file: {e}"))
     }
 }
 
@@ -85,6 +109,20 @@ impl TaskManager for TaskList {
     }
 
     fn delete_task(&mut self, id: u32) -> Result<(), String> {
+        let proceed = match self.tasks.iter().find(|t| t.id == id) {
+            Some(task) => {
+                println!("Are you sure you want to delete the following task?");
+                println!("{}", task);
+                let confirmation = prompt("Type 'yes' to confirm: ");
+                confirmation.to_lowercase() == "yes"
+            }
+            None => return Err(format!("Task with ID {id} not found.")),
+        };
+
+        if !proceed {
+            return Err("Deletion cancelled.".to_string());
+        }
+
         match self.tasks.iter().position(|t| t.id == id) {
             Some(pos) => {
                 self.tasks.remove(pos);
@@ -195,8 +233,24 @@ fn get_choice() -> Result<Option<Choice>, String> {
     Ok(choice)
 }
 
+/// Saves after a change. A failed save prints a warning; the change stays in memory.
+fn save_or_warn(list: &TaskList) {
+    if let Err(e) = list.save(TASKS_FILE) {
+        println!("Warning: {e}");
+    }
+}
+
 fn main() {
-    let mut manager = TaskList::new();
+    // Broken file: stop instead of starting empty, so the next save
+    // doesn't overwrite the tasks in it.
+    let mut manager = match TaskList::load(TASKS_FILE) {
+        Ok(list) => list,
+        Err(e) => {
+            println!("Error: {e}");
+            println!("Fix or move {TASKS_FILE}, then run again.");
+            return;
+        }
+    };
 
     loop {
         println!("{}", "-".repeat(70));
@@ -219,6 +273,7 @@ fn main() {
                     println!("Task description cannot be empty.");
                 } else {
                     let id = manager.add_task(description);
+                    save_or_warn(&manager);
                     println!("Task added with ID {id}.");
                 }
             }
@@ -230,7 +285,10 @@ fn main() {
                         println!("Task description cannot be empty.");
                     } else {
                         match manager.edit_task(id, new_description) {
-                            Ok(()) => println!("Task {id} updated."),
+                            Ok(()) => {
+                                save_or_warn(&manager);
+                                println!("Task {id} updated.");
+                            }
                             Err(e) => println!("{e}"),
                         }
                     }
@@ -239,7 +297,10 @@ fn main() {
             Some(Choice::Done) => {
                 if let Some(id) = prompt_id("Enter task ID to mark as done: ") {
                     match manager.mark_task_done(id) {
-                        Ok(()) => println!("Task {id} marked as done."),
+                        Ok(()) => {
+                            save_or_warn(&manager);
+                            println!("Task {id} marked as done.");
+                        }
                         Err(e) => println!("{e}"),
                     }
                 }
@@ -247,7 +308,10 @@ fn main() {
             Some(Choice::Delete) => {
                 if let Some(id) = prompt_id("Enter task ID to delete: ") {
                     match manager.delete_task(id) {
-                        Ok(()) => println!("Task {id} deleted."),
+                        Ok(()) => {
+                            save_or_warn(&manager);
+                            println!("Task {id} deleted.");
+                        }
                         Err(e) => println!("{e}"),
                     }
                 }
