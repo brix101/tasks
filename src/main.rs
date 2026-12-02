@@ -34,6 +34,11 @@ struct TaskList {
 }
 
 impl TaskList {
+    /// Finds a task by ID without changing anything.
+    fn get(&self, id: u32) -> Option<&Task> {
+        self.tasks.iter().find(|t| t.id == id)
+    }
+
     fn new() -> Self {
         TaskList {
             tasks: Vec::new(),
@@ -109,20 +114,6 @@ impl TaskManager for TaskList {
     }
 
     fn delete_task(&mut self, id: u32) -> Result<(), String> {
-        let proceed = match self.tasks.iter().find(|t| t.id == id) {
-            Some(task) => {
-                println!("Are you sure you want to delete the following task?");
-                println!("{}", task);
-                let confirmation = prompt("Type 'yes' to confirm: ");
-                confirmation.to_lowercase() == "yes"
-            }
-            None => return Err(format!("Task with ID {id} not found.")),
-        };
-
-        if !proceed {
-            return Err("Deletion cancelled.".to_string());
-        }
-
         match self.tasks.iter().position(|t| t.id == id) {
             Some(pos) => {
                 self.tasks.remove(pos);
@@ -307,6 +298,22 @@ fn main() {
             }
             Some(Choice::Delete) => {
                 if let Some(id) = prompt_id("Enter task ID to delete: ") {
+                    // Ask here in main, not in delete_task, so tests never wait for input.
+                    match manager.get(id) {
+                        None => {
+                            println!("Task with ID {id} not found.");
+                            continue;
+                        }
+                        Some(task) => {
+                            println!("Are you sure you want to delete the following task?");
+                            println!("{task}");
+                        }
+                    }
+                    if prompt("Type 'yes' to confirm: ").to_lowercase() != "yes" {
+                        println!("Deletion cancelled.");
+                        continue;
+                    }
+
                     match manager.delete_task(id) {
                         Ok(()) => {
                             save_or_warn(&manager);
@@ -341,5 +348,27 @@ mod tests {
         let id = list.add_task("A".to_string());
         assert!(list.mark_task_done(id).is_ok());
         assert!(list.mark_task_done(id).is_err());
+    }
+
+    #[test]
+    fn edit_task_changes_description() {
+        let mut list = TaskList::new();
+        let id = list.add_task("A".to_string());
+        assert!(list.edit_task(id, "B".to_string()).is_ok());
+        assert_eq!(list.tasks[0].description, "B");
+    }
+
+    #[test]
+    fn delete_task_removes_task() {
+        let mut list = TaskList::new();
+        let id = list.add_task("A".to_string());
+        assert!(list.delete_task(id).is_ok());
+        assert!(list.tasks.is_empty());
+    }
+
+    #[test]
+    fn delete_nonexistent_task_returns_error() {
+        let mut list = TaskList::new();
+        assert!(list.delete_task(999).is_err());
     }
 }
