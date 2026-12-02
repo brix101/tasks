@@ -34,7 +34,7 @@ Each milestone works on its own before the next one starts. Commit after each.
 - [x] 3. Handle mistakes (`Result`, `?`): a bad choice or a missing ID prints a message, no crash
 - [x] 4. Save to `tasks.json` with `serde` and `serde_json`
 - [ ] 5. Arrow-key menus and prompts with `dialoguer`
-- [ ] 6. Unit tests for `TaskList` (`cargo test`) — started, 2 tests so far
+- [x] 6. Unit tests for `TaskList` (`cargo test`)
 
 Stretch: show only done / not-done tasks, priorities or due dates,
 ~~"Delete task 1? (y/n)" confirmation~~ (done), `anyhow` errors, SQLite with `rusqlite`,
