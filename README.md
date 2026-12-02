@@ -1,40 +1,41 @@
 # tasks
 
-A to-do list you run from the terminal: a Rust refresher project that covers
-CRUD (create, read, update, delete).
+A to-do list you run in the terminal: a Rust refresher project that covers
+CRUD (create, read, update, delete). It shows a menu and keeps running until
+you choose Exit.
 
-```sh
-tasks add "Buy milk"        # Create
-tasks list                  # Read
-tasks edit 1 "Buy oat milk" # Update
-tasks done 1                # Update
-tasks delete 1              # Delete
+```
+1) Add task
+2) List tasks
+3) Edit task
+4) Mark task done
+5) Delete task
+6) Exit
+Choose: 1
+Title: Buy milk
+Added task 1
 ```
 
-During development, pass arguments after `--`:
-
 ```sh
-cargo run -- add "Buy milk"
+cargo run      # start the menu
+cargo test     # test
+cargo clippy   # lint
 ```
+
+Quit with the Exit option, ctrl+d (end of input) or ctrl+c.
 
 ## Milestones
 
 Each milestone works on its own before the next one starts. Commit after each.
 
-- [ ] 1. Read the command from the terminal arguments (`std::env::args`, `match`)
+- [x] 1. Menu loop: show the options, read a choice, repeat until Exit
+      (`loop`, `stdin().read_line`, `match`)
 - [ ] 2. `Task` and `TaskList` structs with add, list, edit, done and delete, in memory
-- [ ] 3. Handle mistakes (`Result`, `?`): `tasks done 99` prints an error, no crash
+- [ ] 3. Handle mistakes (`Result`, `?`): a bad choice or a missing ID prints a message, no crash
 - [ ] 4. Save to `tasks.json` with `serde` and `serde_json`
-- [ ] 5. Replace the hand-written argument parsing with `clap`
+- [ ] 5. Arrow-key menus and prompts with `dialoguer`
 - [ ] 6. Unit tests for `TaskList` (`cargo test`)
 
-Stretch: `--done` / `--todo` filters, priorities or due dates, `anyhow` errors,
-SQLite with `rusqlite`, `cargo install --path .`
-
-## Commands
-
-```sh
-cargo run -- list   # run
-cargo test          # test
-cargo clippy        # lint
-```
+Stretch: show only done / not-done tasks, priorities or due dates,
+"Delete task 1? (y/n)" confirmation, `anyhow` errors, SQLite with `rusqlite`,
+`cargo install --path .`
